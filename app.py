@@ -39,6 +39,9 @@ from update_betterfox import (
     install_linux_desktop_entry,
     get_base_path,
     get_all_profiles,
+    add_custom_profile,
+    remove_custom_profile,
+    is_profile_in_use,
     get_latest_app_version,
     get_installed_version,
     get_latest_version,
@@ -60,7 +63,7 @@ except ImportError:
     PLYER_AVAILABLE = False
 
 
-APP_VERSION   = "1.12.0"
+APP_VERSION   = "1.13.0"
 RELEASES_URL  = "https://github.com/aaronplayz-sys/betterfox-updater/releases"
 
 INTERVAL_LABELS = ["On launch only", "Daily", "Weekly", "Every 4 weeks"]
@@ -124,7 +127,16 @@ profile_list: list[dict] = []
 backup_paths: list[str]  = []
 
 
-def _load_profiles():
+def _profile_label(p: dict) -> str:
+    """Picker text for a profile: detected, default, custom or custom-but-missing."""
+    if p.get("custom"):
+        return f"{p['name']}  (custom, missing)" if p.get("missing") else f"{p['name']}  (custom)"
+    return f"{p['name']}  (default)" if p["is_default"] else p["name"]
+
+
+def _load_profiles(select_path: str | None = None):
+    """Fills the picker. If select_path is given, that profile is selected
+    afterwards (used right after adding a custom profile)."""
     profiles = get_all_profiles()
     profile_list.clear()
     profile_list.extend(profiles)
@@ -132,22 +144,26 @@ def _load_profiles():
     if not profiles:
         profile_menu.configure(values=["No profiles found"], state="disabled")
         profile_menu.set("No profiles found")
+        _refresh_remove_button()
         return
 
-    labels = [
-        f"{p['name']}  (default)" if p["is_default"] else p["name"]
-        for p in profiles
-    ]
+    labels = [_profile_label(p) for p in profiles]
     profile_menu.configure(values=labels, state="normal")
-    profile_menu.set(labels[0])
+
+    index = 0
+    if select_path:
+        target = os.path.normcase(os.path.abspath(select_path))
+        for i, p in enumerate(profiles):
+            if os.path.normcase(os.path.abspath(p["path"])) == target:
+                index = i
+                break
+    profile_menu.set(labels[index])
+    _refresh_remove_button()
 
 
 def _get_selected_profile() -> dict | None:
     label  = profile_menu.get()
-    labels = [
-        f"{p['name']}  (default)" if p["is_default"] else p["name"]
-        for p in profile_list
-    ]
+    labels = [_profile_label(p) for p in profile_list]
     try:
         return profile_list[labels.index(label)]
     except ValueError:
@@ -155,6 +171,46 @@ def _get_selected_profile() -> dict | None:
 
 
 def _on_profile_change(_choice: str):
+    _refresh_remove_button()
+    _refresh_backup_menu()
+    _start_version_check()
+
+
+def _refresh_remove_button():
+    """The remove button only applies to manually added (custom) profiles."""
+    profile = _get_selected_profile()
+    is_custom = bool(profile and profile.get("custom"))
+    remove_profile_button.configure(state="normal" if is_custom else "disabled")
+
+
+def _add_profile_folder():
+    """Lets the user pick any profile folder (Firefox Portable, a fork, etc.)."""
+    from tkinter import filedialog
+    path = filedialog.askdirectory(title="Choose a browser profile folder", mustexist=True)
+    if not path:
+        return
+    ok, message = add_custom_profile(get_base_path(), path)
+    if not ok:
+        tkmsg.showerror("Can't Add Profile", message)
+        return
+    _load_profiles(select_path=path)
+    _refresh_backup_menu()
+    _start_version_check()
+
+
+def _remove_profile():
+    """Removes the selected custom profile from the list. Never deletes files."""
+    profile = _get_selected_profile()
+    if not profile or not profile.get("custom"):
+        return
+    if not tkmsg.askyesno(
+        "Remove Profile",
+        f"Remove \"{profile['name']}\" from the list?\n\n"
+        "The profile folder and its files are not deleted.",
+    ):
+        return
+    remove_custom_profile(get_base_path(), profile["path"])
+    _load_profiles()
     _refresh_backup_menu()
     _start_version_check()
 
@@ -268,7 +324,12 @@ def _set_buttons(state: str):
     preview_button.configure(state=state)
     restore_button.configure(state=state)
     open_folder_button.configure(state=state)
+    add_profile_button.configure(state=state)
     profile_menu.configure(state="disabled" if state == "disabled" else "normal")
+    if state == "normal":
+        _refresh_remove_button()
+    else:
+        remove_profile_button.configure(state="disabled")
 
 
 def _check_firefox_on_startup():
@@ -603,7 +664,7 @@ def start_update():
         tkmsg.showerror("No Profile", "No Firefox profile selected.")
         return
 
-    if PSUTIL_AVAILABLE and is_firefox_running():
+    if (PSUTIL_AVAILABLE and is_firefox_running()) or is_profile_in_use(profile["path"]):
         firefox_banner.configure(
             text="⚠  Firefox is running — migration will be skipped",
             text_color="#FFA500",
@@ -1030,6 +1091,7 @@ def show_welcome_screen():
         ctk.CTkButton(
             scroll, text=text, font=("Arial", 13),
             fg_color="transparent", hover_color="gray",
+            text_color=TEXT_COLOR,
             border_width=0, anchor="w",
             command=lambda: webbrowser.open(url),
         ).pack(anchor="w", pady=(0, 4))
@@ -1072,6 +1134,8 @@ def show_welcome_screen():
     section_header("Getting started")
     body_text(
         "Select your Firefox profile from the dropdown, then click Update Now. "
+        "Using Firefox Portable or a fork such as Waterfox? Use Add Profile "
+        "to choose its profile folder. "
         "Restart Firefox when prompted to apply the changes. "
         "Closing the window minimizes the app to the system tray so it can "
         "notify you when updates are available."
@@ -1142,7 +1206,7 @@ if _startup_cfg.get("start_minimized", False):
     else:
         app.withdraw()
 
-app.geometry("500x600")
+app.geometry("500x640")
 app.title("Betterfox Updater")
 
 # Intercept close button — minimize to tray instead of quitting
@@ -1160,6 +1224,7 @@ settings_button = ctk.CTkButton(
     width=36,
     font=("Arial", 16),
     fg_color="transparent",
+    text_color=TEXT_COLOR,
     hover_color="gray",
     border_width=0,
     command=show_settings_window,
@@ -1187,21 +1252,35 @@ profile_frame.pack(pady=(4, 2))
 ctk.CTkLabel(profile_frame, text="Profile:", font=("Arial", 13)).pack(side="left", padx=(0, 8))
 profile_menu = ctk.CTkOptionMenu(
     profile_frame, values=["Loading..."],
-    command=_on_profile_change, width=300,
+    command=_on_profile_change, width=250,
 )
 profile_menu.pack(side="left")
 
+# Profile actions — labeled text buttons (icon-only buttons were easy to misread,
+# e.g. the folder icon looking like a way to choose a profile)
+profile_actions = ctk.CTkFrame(app, fg_color="transparent")
+profile_actions.pack(pady=(0, 2))
+
 open_folder_button = ctk.CTkButton(
-    profile_frame,
-    text="📂",
-    width=36,
-    font=("Arial", 14),
-    fg_color="transparent",
-    hover_color="gray",
-    border_width=0,
+    profile_actions, text="Open Folder", width=120, font=("Arial", 12),
+    fg_color="transparent", border_width=1, text_color=TEXT_COLOR,
     command=_open_profile_folder,
 )
-open_folder_button.pack(side="left", padx=(6, 0))
+open_folder_button.pack(side="left", padx=(0, 6))
+
+add_profile_button = ctk.CTkButton(
+    profile_actions, text="Add Profile…", width=120, font=("Arial", 12),
+    fg_color="transparent", border_width=1, text_color=TEXT_COLOR,
+    command=_add_profile_folder,
+)
+add_profile_button.pack(side="left", padx=(0, 6))
+
+remove_profile_button = ctk.CTkButton(
+    profile_actions, text="Remove Profile", width=120, font=("Arial", 12),
+    fg_color="transparent", border_width=1, text_color=TEXT_COLOR,
+    state="disabled", command=_remove_profile,
+)
+remove_profile_button.pack(side="left")
 
 # Status
 status_label = ctk.CTkLabel(app, text="Status: Ready", text_color=TEXT_COLOR)
@@ -1214,7 +1293,7 @@ update_button = ctk.CTkButton(button_row_main, text="Update Now", command=start_
 update_button.pack(side="left", padx=(0, 8))
 preview_button = ctk.CTkButton(
     button_row_main, text="Preview Changes", command=start_preview, width=140,
-    fg_color="transparent", border_width=1,
+    fg_color="transparent", border_width=1, text_color=TEXT_COLOR,
 )
 preview_button.pack(side="left")
 

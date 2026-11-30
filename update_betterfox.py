@@ -155,8 +155,9 @@ def get_firefox_profile_path() -> str | None:
     return profile_path
 
 
-def get_all_profiles() -> list[dict]:
-    """Returns all Firefox profiles as a list of {name, path, is_default} dicts.
+def _get_detected_profiles() -> list[dict]:
+    """Returns the Firefox profiles listed in profiles.ini as a list of
+    {name, path, is_default} dicts.
 
     Sorted with the default profile first, then alphabetically by name.
     """
@@ -200,6 +201,121 @@ def get_all_profiles() -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Custom profiles (Firefox Portable, forks, anything profiles.ini doesn't list)
+# ---------------------------------------------------------------------------
+
+def _norm_path(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+def validate_profile_folder(path: str) -> tuple[bool, str]:
+    """Checks that path looks like a Firefox-style profile folder.
+
+    Returns (ok, message). The message explains what's wrong when ok is False.
+    A real profile always contains prefs.js once the browser has run once.
+    """
+    if not path or not os.path.isdir(path):
+        return False, "That folder doesn't exist."
+
+    if os.path.exists(os.path.join(path, "prefs.js")):
+        return True, ""
+
+    # Common mistake: picking the folder that *holds* profiles, not one profile
+    try:
+        holds_profiles = os.path.exists(os.path.join(path, "profiles.ini")) or any(
+            os.path.exists(os.path.join(path, name, "prefs.js"))
+            for name in os.listdir(path)
+        )
+    except OSError:
+        holds_profiles = False
+    if holds_profiles:
+        return False, (
+            "This folder contains profiles but isn't a profile itself. "
+            "Choose one of the folders inside it."
+        )
+
+    return False, (
+        "No prefs.js found in this folder, so it doesn't look like a profile yet.\n\n"
+        "If the browser has never been run, start it once and close it. "
+        "Firefox Portable keeps its profile in a Data\\profile folder."
+    )
+
+
+def _get_custom_profiles(base_dir: str) -> list[dict]:
+    """Returns the manually added profiles from config.json."""
+    profiles = []
+    for entry in load_config(base_dir).get("custom_profiles") or []:
+        if not isinstance(entry, dict) or not entry.get("path"):
+            continue
+        path = entry["path"]
+        profiles.append({
+            "name":       entry.get("name") or os.path.basename(path.rstrip("\\/")) or path,
+            "path":       path,
+            "is_default": False,
+            "custom":     True,
+            "missing":    not os.path.isdir(path),
+        })
+    return profiles
+
+
+def get_all_profiles(base_dir: str | None = None) -> list[dict]:
+    """Returns every known profile: those detected from profiles.ini first
+    (default profile first), then manually added custom profiles.
+
+    Each entry is a dict with name, path, is_default. Custom entries also
+    carry custom=True and missing=True if the folder no longer exists
+    (for example an unplugged USB drive).
+    """
+    base_dir = base_dir or get_base_path()
+    return _get_detected_profiles() + _get_custom_profiles(base_dir)
+
+
+def add_custom_profile(base_dir: str, path: str, name: str | None = None) -> tuple[bool, str]:
+    """Validates and saves a custom profile folder. Returns (ok, message)."""
+    ok, message = validate_profile_folder(path)
+    if not ok:
+        return False, message
+
+    full_path = os.path.abspath(path)
+    existing  = get_all_profiles(base_dir)
+
+    if _norm_path(full_path) in {_norm_path(p["path"]) for p in existing}:
+        return False, "That profile is already in the list."
+
+    # Keep names unique so the picker can tell entries apart
+    taken  = {p["name"] for p in existing}
+    base   = name or os.path.basename(full_path.rstrip("\\/")) or full_path
+    unique = base
+    n = 2
+    while unique in taken:
+        unique = f"{base} ({n})"
+        n += 1
+
+    config = load_config(base_dir)
+    customs = list(config.get("custom_profiles") or [])
+    customs.append({"name": unique, "path": full_path})
+    config["custom_profiles"] = customs
+    save_config(base_dir, config)
+    return True, unique
+
+
+def remove_custom_profile(base_dir: str, path: str) -> bool:
+    """Removes a custom profile from config.json. Never touches the folder
+    itself. Returns True if an entry was removed."""
+    config  = load_config(base_dir)
+    customs = list(config.get("custom_profiles") or [])
+    kept = [
+        e for e in customs
+        if not (isinstance(e, dict) and e.get("path") and _norm_path(e["path"]) == _norm_path(path))
+    ]
+    if len(kept) == len(customs):
+        return False
+    config["custom_profiles"] = kept
+    save_config(base_dir, config)
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Firefox process detection
 # ---------------------------------------------------------------------------
 
@@ -213,6 +329,35 @@ def is_firefox_running() -> bool:
                 return True
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
+    return False
+
+
+def is_profile_in_use(profile_path: str) -> bool:
+    """Returns True if a browser appears to have this profile open.
+
+    is_firefox_running() only matches processes named "firefox", so it misses
+    forks (Waterfox, LibreWolf, Zen...) and portable builds under another name.
+    Firefox-based browsers all hold a lock inside the profile folder while
+    running, which works regardless of the executable's name:
+      - Linux/macOS: a "lock" symlink whose target ends in "+<pid>"
+      - Windows: parent.lock is held open, so it can't be opened while in use
+    """
+    lock = os.path.join(profile_path, "lock")
+    if os.path.lexists(lock):
+        try:
+            match = re.search(r"\+(\d+)$", os.readlink(lock))
+            if match and PSUTIL_AVAILABLE:
+                return psutil.pid_exists(int(match.group(1)))  # ignores stale locks
+        except OSError:
+            pass
+        return True
+
+    parent_lock = os.path.join(profile_path, "parent.lock")
+    if os.path.exists(parent_lock):
+        try:
+            open(parent_lock, "a").close()
+        except OSError:
+            return True
     return False
 
 
@@ -425,9 +570,9 @@ def clean_stale_prefs(old_content: str, new_content: str, profile_path: str) -> 
     if cleaned_count > 0:
         # Guard: if Firefox is running it will overwrite prefs.js on next save,
         # undoing the cleanup entirely. Skip the write and tell the user explicitly.
-        if is_firefox_running():
-            print(f"  [warn]  {cleaned_count} stale pref(s) found but Firefox is running.")
-            print("          Close Firefox and sync again to complete the migration.")
+        if is_firefox_running() or is_profile_in_use(profile_path):
+            print(f"  [warn]  {cleaned_count} stale pref(s) found but the browser is running.")
+            print("          Close it and sync again to complete the migration.")
             return
 
         shutil.copy2(prefs_js_path, prefs_js_path + ".backup")
@@ -549,12 +694,22 @@ _CONFIG_DEFAULTS = {
             "If true, the app launches directly to the system tray "
             "without showing the main window."
         ),
+        "appearance_mode": (
+            "App theme. Options: system, light, dark. Default: system. "
+            "Use dark or light if your desktop's theme isn't detected."
+        ),
+        "custom_profiles": (
+            "Profile folders added manually with the + button (Firefox Portable, "
+            "forks such as Waterfox, etc.). Each entry is {name, path}. "
+            "Removing one only removes it from this list; the folder is never deleted."
+        ),
     },
     "first_run": True,
     "installed_betterfox_version": None,
     "check_interval": "weekly",
     "last_checked": None,
     "start_minimized": False,
+    "custom_profiles": [],
 }
 
 
@@ -891,7 +1046,15 @@ def prepare_update(profile_path: str | None = None) -> dict | None:
     if not profile_path:
         print("Could not locate default Firefox profile.")
         return None
+    if not os.path.isdir(profile_path):
+        print(f"Profile folder not found: {profile_path}")
+        print("If it's on a removable drive, reconnect it and try again.")
+        return None
     print(f"Target profile: {profile_path}\n")
+
+    if is_profile_in_use(profile_path) and not is_firefox_running():
+        print("[warn] This profile appears to be in use by a running browser.")
+        print("       Changes will apply, but won't take effect until it restarts.\n")
 
     print("Downloading latest Betterfox user.js...")
     try:

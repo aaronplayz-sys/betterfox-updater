@@ -98,6 +98,8 @@ To roll back a sync, select a backup from the **Restore a backup** dropdown and 
 
 If you want to run the script manually or contribute to the project:
 
+Note: This is written for systems running Ubuntu or Debian, it is possible to run on other distros.
+
 **1. Clone & set up environment**
 ```
 git clone https://github.com/aaronplayz-sys/betterfox-updater.git

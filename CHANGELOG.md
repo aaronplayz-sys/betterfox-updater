@@ -2,6 +2,37 @@
 
 All notable changes to Betterfox Updater are documented here. Dates and specifics for versions prior to v1.4.0 are approximate, as formal changelogs began partway through development.
 
+## [1.13.1]
+
+### Fixed
+- Firefox profiles weren't found on Linux with Firefox 147 and newer. Firefox now stores profiles under `~/.config/mozilla/firefox` (XDG Base Directory spec) instead of `~/.mozilla/firefox`. The app checks the new location first, respects `XDG_CONFIG_HOME`, and still falls back to the old, Snap and Flatpak locations.
+
+### Testing
+- Added tests for the Linux Firefox directory lookup order.
+
+### Note
+- This was discovered while testing 1.13.0
+
+## [1.13.0]
+
+### Added
+- **Add Profile…** button: choose any profile folder manually, for Firefox Portable or Firefox-based forks such as Waterfox. Custom profiles show as "(custom)" in the picker and work with Update, Preview Changes, Backup and Restore.
+- **Remove Profile** button: removes a custom profile from the list. The folder and its files are never deleted.
+- Profile-in-use detection: the app checks the lock file inside the profile, so it also notices running forks and portable builds, which the old "firefox" process-name check missed.
+- Profile folder validation with clear messages (no `prefs.js`, picked the profiles root instead of a profile, duplicate profile).
+- Tests for custom profiles and lock detection.
+
+### Changed
+- Profile actions (Open Folder, Add Profile…, Remove Profile) are now labeled text buttons under the picker. The icon-only buttons were easy to misread.
+- Updates now stop with a clear message if a profile folder is missing, for example an unplugged USB drive. Missing custom profiles are labeled "(custom, missing)".
+- Stale-pref migration is skipped if the profile is in use by any running browser, not just one named "firefox".
+
+### Fixed
+- Preview Changes, the ⚙ gear, and the welcome screen links were nearly invisible in light mode.
+
+### Documentation
+- README: Supported Browsers section rewritten for portable and manual profile support; to-do list updated.
+
 ## [1.12.0]
 
 ### Added

@@ -24,17 +24,19 @@ If you are concerned about any detection, you can verify the build yourself by r
 
 ## 🦊 Supported Browsers
 
-This app currently only detects and updates a **standard, vanilla installation of Firefox**. It locates your profile via Firefox's own `profiles.ini`, which forks and portable builds don't always populate the same way.
+**Auto-detected:** standard Firefox installs, including Snap and Flatpak on Linux. The app finds your profiles through Firefox's own `profiles.ini`.
 
-**Not currently supported:**
-- Firefox forks (LibreWolf, Waterfox, Zen Browser, etc.)
-- Portable / standalone Firefox builds that don't write to the usual profile locations
+**Add manually:** Firefox Portable and Firefox-based forks such as Waterfox. Click **Add Profile…** under the profile picker and choose the profile folder (the one containing `prefs.js`). For Firefox Portable that is usually `Data\profile`. Added profiles appear as "(custom)" in the picker and work with Update, Preview, Backup and Restore like any other. **Remove Profile** only removes it from the list; your files are never deleted.
 
-Support for forks may be added in a future version, see the [To-do](#to-do) list below. If you'd like to help test or contribute detection logic for a specific fork, please open an issue or PR.
+Tested with Firefox Portable on Windows and Linux, and Waterfox Portable on Windows. MacOS has not been tested, but the feature is there on all platforms, open an issue in the repository if there are issues.
+
+> **Note:** Betterfox is written for a standard Firefox install via OS package. Forks can ship their own privacy and performance defaults, so some Betterfox settings may be redundant or behave differently there. Back up first (the app does this automatically after running once) and use **Preview Changes** to see exactly what will change.
+
+Automatic detection for forks (LibreWolf, Zen Browser, etc.) isn't built yet, see the [To-do](#to-do) list. If you'd like to help test or contribute detection for a specific fork, please open an issue or PR.
 
 ## ✨ Key Features
 
-- **Intelligent Profile Detection**: Automatically locates the default-release Firefox profile across Windows, MacOS, and Linux.
+- **Intelligent Profile Detection**: Automatically locates your Firefox profiles across Windows, MacOS, and Linux, and lets you add Firefox Portable or fork profiles by hand.
 
 - **Modular Overrides**: Merges the latest Betterfox user.js with your personal tweaks (`common-overrides.js`, `windows-overrides.js`, `mac-overrides.js`, or `linux-overrides.js`). Missing override files are automatically downloaded from the repo as a fallback.
 
@@ -64,9 +66,10 @@ Support for forks may be added in a future version, see the [To-do](#to-do) list
 - [x] Replace Linux binary with an AppImage (added along with binary, not replaced)
 - [ ] MacOS tray (proper native implementation) [Borked, may revisit in the future]
 - [ ] Localization, would need help
-- [ ] Support for Firefox forks (LibreWolf, Waterfox, Zen Browser, etc.) and portable installs
+- [x] Portable Firefox and manual profile folders (works with forks such as Waterfox)
+- [ ] Automatic detection for Firefox forks (LibreWolf, Waterfox, Zen Browser, etc.)
 - [x] Proper settings window, dedicated settings tab or dialog to give room to grow without cluttering the primary sync/update screen
-- [x] Rollback safety net, dry-run showing exactly what would change before committing 
+- [x] Rollback safety net, dry-run showing exactly what would change before committing
 - [x] Update check on the log itself, a small "X days since last check" or "last synced: <date>" in the main window
 - [x] Dark/light theme toggle
 - [ ] Export/import settings, the ability to backup config.json and override files as a zip
@@ -86,10 +89,10 @@ Support for forks may be added in a future version, see the [To-do](#to-do) list
    | `windows-overrides.js` / `mac-overrides.js` / `linux-overrides.js` | Matches your OS |
    | `nvidia-overrides.js` / `amd-overrides.js` / `intel-gpu-overrides.js` | Matches your GPU (Windows / Linux) |
    | `apple-silicon-overrides.js` / `apple-intel-overrides.js` | Matches your Mac chip (macOS) |
-3. Run the application and click **Update Now**.
+3. Run the application and click **Update Now**, or **Preview Changes** to see exactly what would change first.
 4. Restart Firefox to apply changes.
 
-To roll back an update, select a backup from the **Restore a backup** dropdown and click **Restore**, then restart Firefox.
+To roll back a sync, select a backup from the **Restore a backup** dropdown and click **Restore**, then restart Firefox.
 
 ## 🛠 Developer Setup
 

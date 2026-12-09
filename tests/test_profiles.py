@@ -155,3 +155,47 @@ def test_stale_lock_symlink_is_ignored_when_pid_is_dead(tmp_path):
     path = make_profile(tmp_path)
     os.symlink("127.0.0.1:+999999999", os.path.join(path, "lock"))
     assert ub.is_profile_in_use(path) is False
+
+
+# --- Linux Firefox base directory lookup -----------------------------------
+
+def _make_base(path):
+    path.mkdir(parents=True)
+    (path / "profiles.ini").write_text("[General]\n")
+    return str(path)
+
+
+def test_linux_base_finds_xdg_location(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    expected = _make_base(tmp_path / ".config" / "mozilla" / "firefox")
+    assert ub._get_linux_firefox_base() == expected
+
+
+def test_linux_base_prefers_xdg_over_legacy(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    _make_base(tmp_path / ".mozilla" / "firefox")
+    expected = _make_base(tmp_path / ".config" / "mozilla" / "firefox")
+    assert ub._get_linux_firefox_base() == expected
+
+
+def test_linux_base_falls_back_to_legacy(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    expected = _make_base(tmp_path / ".mozilla" / "firefox")
+    assert ub._get_linux_firefox_base() == expected
+
+
+def test_linux_base_respects_xdg_config_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    custom = tmp_path / "custom-config"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(custom))
+    expected = _make_base(custom / "mozilla" / "firefox")
+    assert ub._get_linux_firefox_base() == expected
+
+
+def test_linux_base_none_when_nothing_exists(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert ub._get_linux_firefox_base() is None

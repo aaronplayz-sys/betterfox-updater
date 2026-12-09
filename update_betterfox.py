@@ -92,13 +92,24 @@ def get_base_path() -> str:
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def _get_linux_firefox_base() -> str | None:
-    """Finds the Firefox base directory on Linux, checking Snap and Flatpak paths too."""
-    candidates = [
+def _linux_firefox_candidates() -> list[str]:
+    """Possible Firefox base directories on Linux, most likely first."""
+    xdg_config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return [
+        os.path.join(xdg_config, "mozilla", "firefox"),                         # XDG (Firefox 147+)
         os.path.expanduser("~/.mozilla/firefox"),                               # Traditional
         os.path.expanduser("~/snap/firefox/common/.mozilla/firefox"),           # Ubuntu Snap
         os.path.expanduser("~/.var/app/org.mozilla.firefox/.mozilla/firefox"),  # Flatpak
     ]
+
+
+def _get_linux_firefox_base() -> str | None:
+    """Finds the Firefox base directory on Linux, checking XDG, Snap and Flatpak paths.
+
+    Firefox 147 moved Linux profiles from ~/.mozilla to ~/.config/mozilla
+    (XDG Base Directory spec), so the XDG location is checked first.
+    """
+    candidates = _linux_firefox_candidates()
     for path in candidates:
         if os.path.exists(os.path.join(path, "profiles.ini")):
             print(f"  [profile] Found Firefox at: {path}")

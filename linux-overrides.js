@@ -27,10 +27,6 @@ user_pref("widget.use-xdg-desktop-portal.settings", 2);      // Respect system c
 // DE's notification center (GNOME, KDE, etc.) instead of a custom popup.
 user_pref("alerts.useSystemBackend", true);
 
-// --- GTK Integration ---
-// Use GTK overlay scrollbars to match the rest of the desktop UI.
-user_pref("widget.gtk.overlay-scrollbars.enabled", true);
-
 // --- Scrolling Physics ---
 // Linux lacks OS-level scroll acceleration, so a mid-range multiplier
 // gives a comfortable feel across most distros and input devices.

@@ -9,7 +9,6 @@
 user_pref("gfx.webrender.all", true);
 
 // Hardware video decode via Intel Quick Sync (Windows) or VA-API with intel-media-driver (Linux)
-user_pref("media.hardware-video-decoding.force-enabled", true);
 user_pref("media.gpu-process-decoder", true);
 
 // GPU-accelerated Canvas2D
@@ -18,6 +17,3 @@ user_pref("gfx.canvas.accelerated", true);
 // Disable the WebRender compositor — some Intel integrated GPUs have driver issues with it.
 // Set to true if you have a discrete Arc GPU and want maximum performance.
 user_pref("gfx.webrender.compositor", false);
-
-// Smaller memory cache — Intel iGPUs share system RAM, so we stay conservative
-user_pref("browser.cache.memory.capacity", 524288); // 512MB

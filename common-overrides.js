@@ -13,7 +13,3 @@ user_pref("browser.newtabpage.activity-stream.default.sites", ""); // clear defa
 user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false); // Sponsored shortcuts 
 user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false); // Recommended by Pocket
 user_pref("browser.newtabpage.activity-stream.showSponsored", false); // Sponsored Stories
-
-// Disable JavaScript JIT and WebAssembly optimizing compiler for better stability and security
-user_pref("javascript.options.ion", false);
-user_pref("javascript.options.wasm_optimizingjit", false);

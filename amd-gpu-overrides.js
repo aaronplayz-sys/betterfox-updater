@@ -11,3 +11,7 @@ user_pref("media.gpu-process-decoder", true);
 
 // GPU-accelerated Canvas2D
 user_pref("gfx.canvas.accelerated", true);
+
+// Linux AMD (Mesa VA-API)
+user_pref("media.ffmpeg.vaapi.enabled", true);
+user_pref("media.rdd-ffmpeg.enabled", true);

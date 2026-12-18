@@ -17,3 +17,10 @@ user_pref("gfx.canvas.accelerated", true);
 // Disable the WebRender compositor — some Intel integrated GPUs have driver issues with it.
 // Set to true if you have a discrete Arc GPU and want maximum performance.
 user_pref("gfx.webrender.compositor", false);
+
+// Linux Intel (intel-media-driver / iHD VA-API)
+user_pref("media.ffmpeg.vaapi.enabled", true);
+user_pref("media.rdd-ffmpeg.enabled", true);
+
+// Disable AV1 on pre-11th Gen Intel iGPUs (no hardware AV1 decode)
+// user_pref("media.av1.enabled", false);

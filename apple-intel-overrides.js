@@ -8,6 +8,8 @@ user_pref("gfx.webrender.all", true);
 // making this setting less effective than it is on Apple Silicon
 user_pref("power.low_power_mode.enabled", false);
 
-// Native macOS momentum scrolling (same as mac-overrides.js, kept here for clarity)
-user_pref("apz.mac.enable_scroll_momentum", true);
-user_pref("apz.overscroll.enabled", true);
+// Disaable AV1 hardware decoding on Intel Macs, as it can cause issues with some GPUs
+user_pref("media.av1.enabled", false);
+
+// Enable GPU process for better performance and stability on Intel Macs
+user_pref("layers.gpu-process.enabled", true);
